@@ -65,8 +65,7 @@ describe("performAuth", () => {
     } as any);
 
     // Wait for async signing
-    await new Promise((r) => setTimeout(r, 0));
-    jest.runAllTimers();
+    await jest.advanceTimersByTimeAsync(0);
 
     // Verify connect frame was sent
     expect(mockTransport.send).toHaveBeenCalled();
@@ -102,8 +101,7 @@ describe("performAuth", () => {
       payload: { nonce: "nonce123", ts: Date.now() },
     } as any);
 
-    await new Promise((r) => setTimeout(r, 0));
-    jest.runAllTimers();
+    await jest.advanceTimersByTimeAsync(0);
 
     // Error: pending approval
     messageHandler!({
@@ -126,8 +124,7 @@ describe("performAuth", () => {
       payload: { nonce: "nonce123", ts: Date.now() },
     } as any);
 
-    await new Promise((r) => setTimeout(r, 0));
-    jest.runAllTimers();
+    await jest.advanceTimersByTimeAsync(0);
 
     messageHandler!({
       type: "evt",
@@ -164,8 +161,7 @@ describe("performAuth", () => {
       payload: { nonce: "nonce123", ts: Date.now() },
     } as any);
 
-    await new Promise((r) => setTimeout(r, 0));
-    jest.runAllTimers();
+    await jest.advanceTimersByTimeAsync(0);
 
     const connectFrame = JSON.parse(sentMessages[0]);
     expect(connectFrame.params.auth.deviceToken).toBe("existing-device-token");
