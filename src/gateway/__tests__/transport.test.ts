@@ -89,11 +89,11 @@ describe("GatewayTransport", () => {
   });
 
   describe("request", () => {
-    it("sends a JSON frame with type req, id, method, and params", () => {
+    it("sends a JSON frame with type req, id, method, and params", async () => {
       transport.connect("ws://localhost:18789");
       mockWs.simulateOpen();
 
-      transport.request("health", { foo: "bar" });
+      const request = transport.request("health", { foo: "bar" });
 
       expect(mockWs.sent.length).toBe(1);
       const frame = JSON.parse(mockWs.sent[0]);
@@ -101,6 +101,9 @@ describe("GatewayTransport", () => {
       expect(frame.id).toBeDefined();
       expect(frame.method).toBe("health");
       expect(frame.params).toEqual({ foo: "bar" });
+
+      mockWs.simulateMessage({ type: "res", id: frame.id, result: { status: "ok" } });
+      await expect(request).resolves.toEqual({ status: "ok" });
     });
 
     it("resolves when a matching response frame arrives", async () => {
