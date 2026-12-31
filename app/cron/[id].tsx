@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import {
   View,
   Text,
@@ -15,6 +15,8 @@ import type { CronRun } from "../../src/gateway/types";
 
 export default function CronEditScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
+  const writing = useRef(false);
+  const [saving, setSaving] = useState(false);
   const router = useRouter();
   const { jobs, runs, update, remove, fetchRuns, run } = useCronStore();
   const job = jobs.find((j) => j.id === id);
@@ -40,8 +42,23 @@ export default function CronEditScreen() {
   }
 
   const handleSave = async () => {
-    await update({ id, schedule, message, agentId: agentId || undefined, sessionTarget: sessionTarget || undefined, enabled });
-    Alert.alert("Saved", "Cron job updated");
+    if (writing.current) return;
+    writing.current = true;
+    setSaving(true);
+    try {
+      const confirmed = await update({
+        id, schedule, message, agentId: agentId || undefined,
+        sessionTarget: sessionTarget || undefined, enabled,
+      });
+      if (confirmed) {
+        Alert.alert("Saved", "Cron job updated");
+      } else {
+        Alert.alert("Save unconfirmed", "Your edits are still here. Check the latest version before retrying.");
+      }
+    } finally {
+      writing.current = false;
+      setSaving(false);
+    }
   };
 
   const handleDelete = () => {
@@ -65,6 +82,7 @@ export default function CronEditScreen() {
         <View className="mb-4">
           <Text className="text-xs text-slate-400 mb-1.5 ml-1">SCHEDULE</Text>
           <TextInput
+            editable={!saving}
             className="bg-slate-800 border border-slate-600 rounded-xl px-4 py-3 text-white text-sm font-mono"
             value={schedule}
             onChangeText={setSchedule}
@@ -77,6 +95,7 @@ export default function CronEditScreen() {
         <View className="mb-4">
           <Text className="text-xs text-slate-400 mb-1.5 ml-1">MESSAGE</Text>
           <TextInput
+            editable={!saving}
             className="bg-slate-800 border border-slate-600 rounded-xl px-4 py-3 text-white text-sm"
             value={message}
             onChangeText={setMessage}
@@ -89,6 +108,7 @@ export default function CronEditScreen() {
         <View className="mb-4">
           <Text className="text-xs text-slate-400 mb-1.5 ml-1">AGENT</Text>
           <TextInput
+            editable={!saving}
             className="bg-slate-800 border border-slate-600 rounded-xl px-4 py-3 text-white text-sm"
             value={agentId}
             onChangeText={setAgentId}
@@ -103,6 +123,7 @@ export default function CronEditScreen() {
             SESSION TARGET
           </Text>
           <TextInput
+            editable={!saving}
             className="bg-slate-800 border border-slate-600 rounded-xl px-4 py-3 text-white text-sm"
             value={sessionTarget}
             onChangeText={setSessionTarget}
@@ -115,6 +136,7 @@ export default function CronEditScreen() {
         <View className="flex-row items-center justify-between py-3 mb-4">
           <Text className="text-sm text-white">Enabled</Text>
           <Switch
+            disabled={saving}
             value={enabled}
             onValueChange={setEnabled}
             trackColor={{ false: "#334155", true: "#6366f1" }}
@@ -125,18 +147,21 @@ export default function CronEditScreen() {
         {/* Actions */}
         <View className="flex-row gap-3 mb-6">
           <Pressable
+            disabled={saving}
             onPress={handleSave}
             className="flex-1 py-3 bg-indigo-600 rounded-xl items-center"
           >
             <Text className="text-white font-semibold">Save</Text>
           </Pressable>
           <Pressable
+            disabled={saving}
             onPress={() => run(id)}
             className="py-3 px-6 bg-slate-700 rounded-xl items-center"
           >
             <Text className="text-slate-300 font-semibold">Run Now</Text>
           </Pressable>
           <Pressable
+            disabled={saving}
             onPress={handleDelete}
             className="py-3 px-4 bg-red-500/20 rounded-xl items-center"
           >

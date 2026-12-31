@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import {
   View,
   Text,
@@ -13,18 +13,25 @@ import type { Agent } from "../../../../src/gateway/types";
 
 export default function AgentOverviewScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
+  return <AgentEditor id={id} key={id} />;
+}
+
+function AgentEditor({ id }: { id: string }) {
+  const writing = useRef(false);
+  const [saving, setSaving] = useState(false);
   const router = useRouter();
   const agents = useAgentsStore((s) => s.agents);
   const update = useAgentsStore((s) => s.update);
   const remove = useAgentsStore((s) => s.remove);
 
   const agent = agents.find((a) => a.id === id);
+  const editing = useRef(false);
   const [name, setName] = useState(agent?.name ?? "");
   const [description, setDescription] = useState(agent?.description ?? "");
   const [model, setModel] = useState(agent?.model ?? "");
 
   useEffect(() => {
-    if (agent) {
+    if (agent && !editing.current) {
       setName(agent.name);
       setDescription(agent.description ?? "");
       setModel(agent.model ?? "");
@@ -40,8 +47,23 @@ export default function AgentOverviewScreen() {
   }
 
   const handleSave = async () => {
-    await update({ id: agent.id, name, description, model: model || undefined });
-    Alert.alert("Saved", "Agent updated successfully");
+    if (writing.current) return;
+    writing.current = true;
+    setSaving(true);
+    try {
+      const confirmed = await update({
+        id: agent.id, name, description, model: model || undefined
+      });
+      if (confirmed) {
+        editing.current = false;
+        Alert.alert("Saved", "Agent updated successfully");
+      } else {
+        Alert.alert("Save unconfirmed", "Your edits are still here. Check the latest version before retrying.");
+      }
+    } finally {
+      writing.current = false;
+      setSaving(false);
+    }
   };
 
   const handleDelete = () => {
@@ -91,9 +113,10 @@ export default function AgentOverviewScreen() {
         <View className="mb-4">
           <Text className="text-xs text-slate-400 mb-1.5 ml-1">NAME</Text>
           <TextInput
+            editable={!saving}
             className="bg-slate-800 border border-slate-600 rounded-xl px-4 py-3 text-white text-sm"
             value={name}
-            onChangeText={setName}
+            onChangeText={(value) => { editing.current = true; setName(value); }}
           />
         </View>
 
@@ -103,9 +126,10 @@ export default function AgentOverviewScreen() {
             DESCRIPTION
           </Text>
           <TextInput
+            editable={!saving}
             className="bg-slate-800 border border-slate-600 rounded-xl px-4 py-3 text-white text-sm"
             value={description}
-            onChangeText={setDescription}
+            onChangeText={(value) => { editing.current = true; setDescription(value); }}
             multiline
             numberOfLines={3}
           />
@@ -115,9 +139,10 @@ export default function AgentOverviewScreen() {
         <View className="mb-4">
           <Text className="text-xs text-slate-400 mb-1.5 ml-1">MODEL</Text>
           <TextInput
+            editable={!saving}
             className="bg-slate-800 border border-slate-600 rounded-xl px-4 py-3 text-white text-sm font-mono"
             value={model}
-            onChangeText={setModel}
+            onChangeText={(value) => { editing.current = true; setModel(value); }}
             placeholder="Default model"
             placeholderTextColor="#64748b"
           />
@@ -143,12 +168,14 @@ export default function AgentOverviewScreen() {
         {/* Actions */}
         <View className="flex-row gap-3 mt-4">
           <Pressable
+            disabled={saving}
             onPress={handleSave}
             className="flex-1 py-3 bg-indigo-600 rounded-xl items-center"
           >
             <Text className="text-white font-semibold">Save</Text>
           </Pressable>
           <Pressable
+            disabled={saving}
             onPress={handleDelete}
             className="py-3 px-6 bg-red-500/20 rounded-xl items-center"
           >

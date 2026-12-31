@@ -160,6 +160,44 @@ describe("GatewayTransport", () => {
   });
 
   describe("message queue", () => {
+    it("does not send an expired write when the socket opens", async () => {
+      transport.connect("ws://localhost:18789");
+      const request = transport.request("agents.files.write");
+      jest.advanceTimersByTime(PROTOCOL.REQUEST_TIMEOUT_MS + 1);
+      await expect(request).rejects.toMatchObject({ code: "TIMEOUT" });
+      mockWs.simulateOpen();
+      expect(mockWs.sent).toEqual([]);
+    });
+
+    it("drops a queued write on disconnect even if another connection opens", async () => {
+      transport.connect("ws://localhost:18789");
+      const request = transport.request("agents.files.write");
+      transport.disconnect();
+      await expect(request).rejects.toMatchObject({ code: "DISCONNECTED" });
+      transport.connect("ws://localhost:18789");
+      mockWs.simulateOpen();
+      expect(mockWs.sent).toEqual([]);
+    });
+
+    it("retires unresolved requests when the socket closes", async () => {
+      transport.connect("ws://localhost:18789");
+      mockWs.simulateOpen();
+      const request = transport.request("agents.files.write");
+      mockWs.simulateClose();
+      await expect(request).rejects.toMatchObject({ code: "DISCONNECTED" });
+      mockWs.simulateOpen();
+      expect(mockWs.sent).toHaveLength(1);
+    });
+
+    it("still sends and resolves a current request queued before opening", async () => {
+      transport.connect("ws://localhost:18789");
+      const pending = transport.request("health");
+      mockWs.simulateOpen();
+      const { id } = JSON.parse(mockWs.sent[0]);
+      mockWs.simulateMessage({ type: "res", id, result: true });
+      await expect(pending).resolves.toBe(true);
+    });
+
     it("queues messages when disconnected and flushes on open", () => {
       transport.connect("ws://localhost:18789");
       // Not yet open, so messages should queue

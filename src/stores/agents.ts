@@ -11,14 +11,14 @@ interface AgentsState {
 
   fetch: () => Promise<void>;
   create: (params: Partial<Agent>) => Promise<Agent | null>;
-  update: (params: { id: string } & Partial<Agent>) => Promise<void>;
+  update: (params: { id: string } & Partial<Agent>) => Promise<boolean>;
   remove: (id: string) => Promise<void>;
   select: (id: string | null) => void;
 
   // Files
   fetchFiles: (agentId: string) => Promise<void>;
   readFile: (agentId: string, name: string) => Promise<string | null>;
-  writeFile: (agentId: string, name: string, content: string) => Promise<void>;
+  writeFile: (agentId: string, name: string, content: string) => Promise<boolean>;
 
   clearError: () => void;
 }
@@ -57,11 +57,17 @@ export const useAgentsStore = create<AgentsState>((set, get) => ({
   update: async (params) => {
     try {
       const agent = await gateway.agents.update(params);
+      if (agent?.id !== params.id || typeof agent.name !== "string") {
+        throw new Error("Update was not confirmed");
+      }
       set((s) => ({
+        error: null,
         agents: s.agents.map((a) => (a.id === params.id ? agent : a)),
       }));
+      return true;
     } catch (err) {
       set({ error: err instanceof Error ? err.message : String(err) });
+      return false;
     }
   },
 
@@ -81,9 +87,10 @@ export const useAgentsStore = create<AgentsState>((set, get) => ({
   select: (id) => set({ selectedAgentId: id, files: [] }),
 
   fetchFiles: async (agentId) => {
+    set({ selectedAgentId: agentId, files: [], error: null });
     try {
       const result = await gateway.agents.files.list({ agentId });
-      set({ files: result.files });
+      if (get().selectedAgentId === agentId) set({ files: result.files });
     } catch (err) {
       set({ error: err instanceof Error ? err.message : String(err) });
     }
@@ -92,6 +99,7 @@ export const useAgentsStore = create<AgentsState>((set, get) => ({
   readFile: async (agentId, name) => {
     try {
       const result = await gateway.agents.files.read({ agentId, name });
+      if (typeof result?.content !== "string") throw new Error("File contents unavailable");
       return result.content;
     } catch (err) {
       set({ error: err instanceof Error ? err.message : String(err) });
@@ -101,14 +109,18 @@ export const useAgentsStore = create<AgentsState>((set, get) => ({
 
   writeFile: async (agentId, name, content) => {
     try {
-      await gateway.agents.files.write({ agentId, name, content });
-      set((s) => ({
+      const result = await gateway.agents.files.write({ agentId, name, content });
+      if (result?.success !== true) throw new Error("File update was not confirmed");
+      set((s) => s.selectedAgentId !== agentId ? s : ({
+        error: null,
         files: s.files.map((f) =>
           f.name === name ? { ...f, content, updatedAt: Date.now() } : f
         ),
       }));
+      return true;
     } catch (err) {
       set({ error: err instanceof Error ? err.message : String(err) });
+      return false;
     }
   },
 
