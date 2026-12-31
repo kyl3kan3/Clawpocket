@@ -13,7 +13,7 @@ interface PendingRequest {
 export class GatewayTransport {
   private rws: ReconnectingWebSocket | null = null;
   private pendingRequests = new Map<string, PendingRequest>();
-  private messageQueue: string[] = [];
+  private messageQueue: { data: string; requestId?: string }[] = [];
   private messageHandler: MessageHandler | null = null;
   private heartbeatTimer: ReturnType<typeof setInterval> | null = null;
   private _connected = false;
@@ -64,6 +64,7 @@ export class GatewayTransport {
     return new Promise<T>((resolve, reject) => {
       const timeout = setTimeout(() => {
         this.pendingRequests.delete(id);
+        this.messageQueue = this.messageQueue.filter((item) => item.requestId !== id);
         reject({ code: "TIMEOUT", message: `Request ${method} timed out` });
       }, PROTOCOL.REQUEST_TIMEOUT_MS);
 
@@ -73,15 +74,15 @@ export class GatewayTransport {
         timeout,
       });
 
-      this.send(JSON.stringify(frame));
+      this.send(JSON.stringify(frame), id);
     });
   }
 
-  send(data: string): void {
+  send(data: string, requestId?: string): void {
     if (this._connected && this.rws?.readyState === WebSocket.OPEN) {
       this.rws.send(data);
     } else {
-      this.messageQueue.push(data);
+      this.messageQueue.push({ data, requestId });
     }
   }
 
@@ -94,6 +95,7 @@ export class GatewayTransport {
   private handleClose = (): void => {
     this._connected = false;
     this.stopHeartbeat();
+    this.rejectAllPending("Transport closed");
   };
 
   private handleMessage = (event: MessageEvent): void => {
@@ -127,8 +129,9 @@ export class GatewayTransport {
 
   private flushQueue(): void {
     while (this.messageQueue.length > 0) {
-      const msg = this.messageQueue.shift()!;
-      this.rws?.send(msg);
+      const { data, requestId } = this.messageQueue.shift()!;
+      if (requestId && !this.pendingRequests.has(requestId)) continue;
+      this.rws?.send(data);
     }
   }
 
@@ -149,6 +152,8 @@ export class GatewayTransport {
   }
 
   private rejectAllPending(message: string): void {
+    // Do not replay abandoned operations into a later connection.
+    this.messageQueue = [];
     for (const [id, pending] of this.pendingRequests) {
       clearTimeout(pending.timeout);
       pending.reject({ code: "DISCONNECTED", message });

@@ -10,7 +10,7 @@ interface CronState {
 
   fetch: () => Promise<void>;
   add: (params: CronAddParams) => Promise<CronJob | null>;
-  update: (params: { id: string } & Partial<CronAddParams>) => Promise<void>;
+  update: (params: { id: string } & Partial<CronAddParams>) => Promise<boolean>;
   remove: (id: string) => Promise<void>;
   run: (id: string) => Promise<void>;
   fetchRuns: (jobId: string) => Promise<void>;
@@ -50,11 +50,18 @@ export const useCronStore = create<CronState>((set, get) => ({
   update: async (params) => {
     try {
       const job = await gateway.cron.update(params);
+      if (job?.id !== params.id || typeof job.schedule !== "string" ||
+          typeof job.message !== "string" || typeof job.enabled !== "boolean") {
+        throw new Error("Update was not confirmed");
+      }
       set((s) => ({
+        error: null,
         jobs: s.jobs.map((j) => (j.id === params.id ? job : j)),
       }));
+      return true;
     } catch (err) {
       set({ error: err instanceof Error ? err.message : String(err) });
+      return false;
     }
   },
 
