@@ -10,6 +10,10 @@ import {
 import { useNodesStore } from "../src/stores/nodes";
 import type { Node, Device } from "../src/gateway/types";
 
+type NodesListRow =
+  | { type: "node"; item: Node }
+  | { type: "device"; item: Device };
+
 export default function NodesScreen() {
   const {
     nodes,
@@ -58,7 +62,7 @@ export default function NodesScreen() {
     );
   };
 
-  const sections = [
+  const sections: { title: string; data: NodesListRow[] }[] = [
     {
       title: "Nodes",
       data: nodes.map((n) => ({ type: "node" as const, item: n })),
@@ -89,7 +93,7 @@ export default function NodesScreen() {
         )}
         renderItem={({ item }) => {
           if (item.type === "node") {
-            const node = item.item as Node;
+            const node = item.item;
             return (
               <Pressable onLongPress={() => handleRenameNode(node)}>
                 <View className="bg-slate-800 rounded-xl p-4 mb-2 mx-4">
@@ -129,7 +133,7 @@ export default function NodesScreen() {
             );
           }
 
-          const device = item.item as Device;
+          const device = item.item;
           return (
             <Pressable
               onPress={
