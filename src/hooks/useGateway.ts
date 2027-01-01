@@ -17,6 +17,7 @@ export function useGateway() {
   const { addPendingApproval, resolvePendingApproval } = useNodesStore();
   const { addEntry } = useLogsStore();
   const appState = useRef(AppState.currentState);
+  const restoreSessionOnForeground = useRef(false);
 
   useEffect(() => {
     if (authState !== "authenticated") return;
@@ -72,12 +73,25 @@ export function useGateway() {
           appState.current.match(/inactive|background/) &&
           nextState === "active"
         ) {
-          // Returning to foreground — reconnect
-          if (authState === "authenticated") {
-            gateway.reconnect();
+          if (restoreSessionOnForeground.current) {
+            restoreSessionOnForeground.current = false;
+            void useConnectionStore
+              .getState()
+              .restoreConnection()
+              .then(() => {
+                if (
+                  useConnectionStore.getState().authState !== "authenticated"
+                ) {
+                  useConnectionStore
+                    .getState()
+                    .setAuthState("disconnected");
+                }
+              });
           }
         } else if (nextState.match(/inactive|background/)) {
-          // Going to background — disconnect gracefully
+          if (authState === "authenticated") {
+            restoreSessionOnForeground.current = true;
+          }
           gateway.disconnect();
           setAuthState("disconnected");
         }
