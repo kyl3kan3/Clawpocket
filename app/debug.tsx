@@ -9,7 +9,7 @@ import {
 } from "react-native";
 import { gateway } from "../src/gateway/client";
 import { useConnectionStore } from "../src/stores/connection";
-import type { HealthStatus, ModelInfo } from "../src/gateway/types";
+import type { ModelInfo } from "../src/gateway/types";
 
 export default function DebugScreen() {
   const health = useConnectionStore((s) => s.health);
@@ -65,10 +65,6 @@ export default function DebugScreen() {
         setRpcLoading(false);
         return;
       }
-
-      const result = await (gateway as unknown as {
-        transport: { request: (m: string, p: Record<string, unknown>) => Promise<unknown> };
-      }).health(); // Use a known method as fallback
 
       // Direct transport access for arbitrary RPC
       const transport = (gateway as unknown as { transport: { request: (m: string, p?: Record<string, unknown>) => Promise<unknown> } }).transport;
